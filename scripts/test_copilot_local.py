@@ -10,6 +10,67 @@ import copilot_local as copilot
 
 
 class CopilotLocalTests(unittest.TestCase):
+    def test_refresh_models_preserves_config_and_existing_tool_instructions(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            template = {
+                "slug": "gpt-5.6-sol",
+                "priority": 2,
+                "model_messages": {"instructions": "existing build instructions"},
+                "tool_mode": "code_mode_only",
+                "shell_type": "unified_exec",
+            }
+            bundled = json.dumps({"models": [template]})
+            (home / "bundled-models.json").write_text(bundled)
+            settings = 'model = "gpt-6-astra"\n[mcp_servers.shortcut]\nurl = "https://mcp.shortcut.com/mcp"\n'
+            (home / "config.toml").write_text(settings)
+            with (
+                patch.object(copilot, "APP_HOME", home),
+                patch.object(
+                    copilot.sys, "argv", ["copilot_local.py", "refresh-models"]
+                ),
+                patch.object(
+                    copilot,
+                    "available_models",
+                    return_value=["gpt-5.6-sol", "gpt-6.1-sol", "grok-4.7"],
+                ),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                copilot.main()
+            self.assertEqual((home / "config.toml").read_text(), settings)
+            self.assertEqual((home / "bundled-models.json").read_text(), bundled)
+            models = json.loads((home / "models.json").read_text())["models"]
+            self.assertEqual(
+                models,
+                [
+                    template,
+                    {
+                        **template,
+                        "slug": "gpt-6.1-sol",
+                        "priority": 3,
+                        "display_name": "GPT-6.1-Sol",
+                        "description": "Latest workhorse model for coding and everyday work.",
+                        "default_reasoning_level": "low",
+                        "supports_experimental_context": False,
+                        "upgrade": None,
+                        "availability_nux": None,
+                        "default_service_tier": None,
+                    },
+                ],
+            )
+
+    def test_catalog_keeps_native_metadata_when_new_model_is_already_bundled(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            native = {
+                "slug": "gpt-6.1-sol",
+                "model_messages": {"instructions": "native"},
+            }
+            (home / "bundled-models.json").write_text(json.dumps({"models": [native]}))
+            self.assertEqual(
+                copilot.copilot_catalog(home, ["gpt-6.1-sol"]), {"models": [native]}
+            )
+
     def test_install_includes_code_mode_host(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

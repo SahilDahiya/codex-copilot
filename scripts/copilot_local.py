@@ -5,6 +5,7 @@ Device authorization and token exchange follow hk-vk/codexpilot (Apache-2.0):
 https://github.com/hk-vk/codexpilot/blob/64a15f525cf054b8ceb37f55ad31a2e432707ede/codex-rs/login/src/github_copilot.rs
 """
 
+import copy
 import json
 import os
 from pathlib import Path
@@ -147,6 +148,58 @@ def available_models(home):
     ]
 
 
+def copilot_catalog(home, models):
+    catalog = json.loads((home / "bundled-models.json").read_text())
+    entries = {entry["slug"]: entry for entry in catalog["models"]}
+    # Keep this build's prompts and tool protocol. These newer Copilot models
+    # support the same Code Mode tools as their already-supported predecessors.
+    additions = [
+        (
+            "gpt-6.1-sol",
+            "gpt-5.6-sol",
+            "GPT-6.1-Sol",
+            "Latest workhorse model for coding and everyday work.",
+            "low",
+        ),
+        (
+            "gpt-6-sol",
+            "gpt-5.6-sol",
+            "GPT-6-Sol",
+            "Previous generation workhorse model.",
+            "medium",
+        ),
+        (
+            "gpt-6-luna",
+            "gpt-5.6-luna",
+            "GPT-6-Luna",
+            "Fast and affordable model for easier tasks.",
+            "medium",
+        ),
+    ]
+    priority = max((entry.get("priority", 0) for entry in entries.values()), default=0)
+    for slug, template, name, description, effort in additions:
+        if slug not in models or slug in entries or template not in entries:
+            continue
+        entry = copy.deepcopy(entries[template])
+        priority += 1
+        entry.update(
+            slug=slug,
+            display_name=name,
+            description=description,
+            default_reasoning_level=effort,
+            priority=priority,
+            supports_experimental_context=False,
+            upgrade=None,
+            availability_nux=None,
+            default_service_tier=None,
+        )
+        catalog["models"].append(entry)
+    catalog["models"] = [
+        entry for entry in catalog["models"] if entry["slug"] in models
+    ]
+    return catalog
+
+
 def configure(home, model):
     models = available_models(home)
     if model not in models:
@@ -154,10 +207,7 @@ def configure(home, model):
             f"Choose a Responses-compatible model from: {', '.join(models)}"
         )
     auth = load_auth(home)
-    catalog = json.loads((home / "bundled-models.json").read_text())
-    catalog["models"] = [
-        entry for entry in catalog["models"] if entry["slug"] in models
-    ]
+    catalog = copilot_catalog(home, models)
     if not any(entry["slug"] == model for entry in catalog["models"]):
         raise RuntimeError(
             "This build has no metadata for that model; choose another model"
@@ -352,6 +402,10 @@ def main():
         print("Authentication: GitHub token exchange; no OpenAI subscription fallback")
     elif args == ["models"]:
         print("\n".join(available_models(home)))
+    elif args == ["refresh-models"]:
+        catalog = copilot_catalog(home, available_models(home))
+        save_private(home / "models.json", json.dumps(catalog))
+        print("Updated model picker; default model and other settings are unchanged.")
     elif len(args) == 2 and args[0] == "configure":
         configure(home, args[1])
     elif args == ["logout"]:
