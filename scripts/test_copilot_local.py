@@ -10,6 +10,46 @@ import copilot_local as copilot
 
 
 class CopilotLocalTests(unittest.TestCase):
+    def test_new_models_limit_inherited_capabilities_and_filter_retired_models(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            template = {
+                "slug": "gpt-5.6-terra",
+                "max_context_window": 872000,
+                "supported_reasoning_levels": [
+                    {"effort": "high", "description": "High"},
+                    {"effort": "ultra", "description": "Ultra"},
+                ],
+                "model_messages": {"instructions": "existing tools"},
+            }
+            (home / "bundled-models.json").write_text(
+                json.dumps({"models": [template]})
+            )
+            result = copilot.copilot_catalog(home, ["gpt-6.1-terra", "mai-code-2"])
+            self.assertEqual(
+                result,
+                {
+                    "models": [
+                        {
+                            **template,
+                            "slug": "gpt-6.1-terra",
+                            "max_context_window": 272000,
+                            "supported_reasoning_levels": [
+                                {"effort": "high", "description": "High"}
+                            ],
+                            "display_name": "GPT-6.1-Terra",
+                            "description": "Fast model for visual reasoning, computer use, and writing.",
+                            "default_reasoning_level": "medium",
+                            "priority": 1,
+                            "supports_experimental_context": False,
+                            "upgrade": None,
+                            "availability_nux": None,
+                            "default_service_tier": None,
+                        }
+                    ]
+                },
+            )
+
     def test_refresh_models_preserves_config_and_existing_tool_instructions(self):
         with tempfile.TemporaryDirectory() as directory:
             home = Path(directory)
@@ -49,7 +89,7 @@ class CopilotLocalTests(unittest.TestCase):
                         "slug": "gpt-6.1-sol",
                         "priority": 3,
                         "display_name": "GPT-6.1-Sol",
-                        "description": "Latest workhorse model for coding and everyday work.",
+                        "description": "Earlier Sol model for coding and everyday work.",
                         "default_reasoning_level": "low",
                         "supports_experimental_context": False,
                         "upgrade": None,

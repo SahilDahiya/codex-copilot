@@ -155,10 +155,31 @@ def copilot_catalog(home, models):
     # support the same Code Mode tools as their already-supported predecessors.
     additions = [
         (
+            "gpt-6.2-astra",
+            "gpt-6-astra",
+            "GPT-6.2-Astra",
+            "Latest Astra model for complex coding and demanding work.",
+            "low",
+        ),
+        (
+            "gpt-6.2-sol",
+            "gpt-5.6-sol",
+            "GPT-6.2-Sol",
+            "Latest Sol model for coding and everyday work.",
+            "low",
+        ),
+        (
+            "gpt-6.1-terra",
+            "gpt-5.6-terra",
+            "GPT-6.1-Terra",
+            "Fast model for visual reasoning, computer use, and writing.",
+            "medium",
+        ),
+        (
             "gpt-6.1-sol",
             "gpt-5.6-sol",
             "GPT-6.1-Sol",
-            "Latest workhorse model for coding and everyday work.",
+            "Earlier Sol model for coding and everyday work.",
             "low",
         ),
         (
@@ -193,6 +214,14 @@ def copilot_catalog(home, models):
             availability_nux=None,
             default_service_tier=None,
         )
+        if slug in {"gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-terra"}:
+            # Copilot advertises a 272K prompt limit and reasoning through max.
+            entry["max_context_window"] = 272_000
+            entry["supported_reasoning_levels"] = [
+                level
+                for level in entry.get("supported_reasoning_levels", [])
+                if level["effort"] in {"low", "medium", "high", "xhigh", "max"}
+            ]
         catalog["models"].append(entry)
     catalog["models"] = [
         entry for entry in catalog["models"] if entry["slug"] in models

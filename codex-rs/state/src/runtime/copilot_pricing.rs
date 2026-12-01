@@ -1,5 +1,6 @@
 //! Standard API-equivalent text pricing, verified 2026-09-07:
 //! GPT-6.1 Sol / GPT-6 Sol / GPT-6 Luna rates verified 2026-10-14 on their model pages.
+//! GPT-6.2 Astra / GPT-6.2 Sol / GPT-6.1 Terra verified 2026-12-01; 30m cache writes.
 //! https://developers.openai.com/api/docs/pricing
 //! Older models: https://developers.openai.com/api/docs/models/gpt-5.4
 //! and the corresponding gpt-5.5 / gpt-5.4-mini model pages.
@@ -10,6 +11,9 @@ use codex_protocol::protocol::TokenUsage;
 pub(super) fn estimate_nano_usd(model: &str, usage: &TokenUsage) -> Option<i64> {
     // Nano USD per token (equivalently, USD per million tokens multiplied by 1000).
     let (input, cached, write, output, long_context): (i128, i128, i128, i128, bool) = match model {
+        "gpt-6.2-astra" => (8_000, 400, 10_000, 40_000, true),
+        "gpt-6.2-sol" => (2_000, 100, 2_500, 10_000, true),
+        "gpt-6.1-terra" => (1_000, 50, 1_250, 5_000, true),
         "gpt-6-astra" => (10_000, 1_000, 12_500, 50_000, true),
         "gpt-6.1-sol" => (2_000, 100, 2_500, 10_000, true),
         "gpt-6-sol" => (2_000, 200, 2_500, 10_000, true),
