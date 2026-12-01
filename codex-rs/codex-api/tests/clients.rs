@@ -353,6 +353,44 @@ data: {"id":"resp-1","output":[{"type":"message","role":"assistant","content":[{
 }
 
 #[tokio::test]
+async fn copilot_routes_opus_to_messages_and_keeps_gpt_on_responses() -> Result<()> {
+    for (model, path) in [
+        ("claude-opus-5.5", "/v1/messages"),
+        ("gpt-6.2-sol", "/responses"),
+    ] {
+        let state = RecordingState::default();
+        let client = ResponsesClient::new(
+            RecordingTransport::new(state.clone()),
+            provider("GitHub Copilot"),
+            Arc::new(NoAuth),
+        );
+        let body = serde_json::json!({"model":model,"input":[{"type":"message","role":"user","content":"hello"}]});
+        let _stream = client
+            .stream(
+                body,
+                HeaderMap::new(),
+                Compression::None,
+                /*turn_state*/ None,
+            )
+            .await?;
+        let requests = state.take_stream_requests();
+        assert_path_ends_with(&requests, path);
+        let request = &requests[0];
+        let body: serde_json::Value = serde_json::from_slice(request_body_bytes(request))?;
+        if path == "/v1/messages" {
+            assert_eq!(request.headers["anthropic-version"], "2023-06-01");
+            assert_eq!(
+                body["messages"],
+                serde_json::json!([{"role":"user","content":"hello"}])
+            );
+        } else {
+            assert_eq!(body["input"][0]["content"], "hello");
+        }
+    }
+    Ok(())
+}
+
+#[tokio::test]
 async fn responses_client_uses_responses_path() -> Result<()> {
     let state = RecordingState::default();
     let transport = RecordingTransport::new(state.clone());

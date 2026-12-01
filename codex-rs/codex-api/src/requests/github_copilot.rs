@@ -8,7 +8,7 @@ use serde_json::Value;
 pub(crate) fn prepare(
     body: EncodedJsonBody,
     headers: &mut HeaderMap,
-) -> Result<EncodedJsonBody, serde_json::Error> {
+) -> Result<Value, serde_json::Error> {
     let mut request: Value = serde_json::from_slice(body.as_bytes())?;
     // Copilot does not accept ChatGPT subscription service tiers.
     if let Some(object) = request.as_object_mut() {
@@ -44,5 +44,5 @@ pub(crate) fn prepare(
     if has_images {
         headers.insert("copilot-vision-request", HeaderValue::from_static("true"));
     }
-    EncodedJsonBody::encode(&request)
+    Ok(request)
 }

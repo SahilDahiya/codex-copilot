@@ -145,15 +145,25 @@ def available_models(home):
         model["id"]
         for model in result.get("data", [])
         if "/responses" in model.get("supported_endpoints", [])
+        or (
+            model.get("id") == "claude-opus-5.5"
+            and "/v1/messages" in model.get("supported_endpoints", [])
+        )
     ]
 
 
 def copilot_catalog(home, models):
     catalog = json.loads((home / "bundled-models.json").read_text())
     entries = {entry["slug"]: entry for entry in catalog["models"]}
-    # Keep this build's prompts and tool protocol. These newer Copilot models
-    # support the same Code Mode tools as their already-supported predecessors.
+    # Select a bundled tool profile for each model exposed by Copilot.
     additions = [
+        (
+            "claude-opus-5.5",
+            "gpt-5.4",
+            "Claude Opus 5.5",
+            "Claude Opus through GitHub Copilot.",
+            "medium",
+        ),
         (
             "gpt-6.2-astra",
             "gpt-6-astra",
@@ -222,6 +232,30 @@ def copilot_catalog(home, models):
                 for level in entry.get("supported_reasoning_levels", [])
                 if level["effort"] in {"low", "medium", "high", "xhigh", "max"}
             ]
+        if slug == "claude-opus-5.5":
+            entry.update(
+                visibility="list",
+                tool_mode="direct",
+                context_window=200_000,
+                max_context_window=200_000,
+                supports_search_tool=False,
+                prefer_websockets=False,
+                support_verbosity=False,
+                supports_reasoning_summaries=False,
+                supports_reasoning_summary_parameter=False,
+                service_tiers=[],
+                additional_speed_tiers=[],
+            )
+            entry["supported_reasoning_levels"].append(
+                {"effort": "max", "description": "Maximum reasoning effort"}
+            )
+            for owner, key in (
+                (entry, "base_instructions"),
+                (entry["model_messages"], "instructions_template"),
+            ):
+                owner[key] = owner[key].replace(
+                    "based on GPT-5", "using Claude Opus 5.5"
+                )
         catalog["models"].append(entry)
     catalog["models"] = [
         entry for entry in catalog["models"] if entry["slug"] in models
@@ -233,7 +267,7 @@ def configure(home, model):
     models = available_models(home)
     if model not in models:
         raise RuntimeError(
-            f"Choose a Responses-compatible model from: {', '.join(models)}"
+            f"Choose a supported Copilot model from: {', '.join(models)}"
         )
     auth = load_auth(home)
     catalog = copilot_catalog(home, models)

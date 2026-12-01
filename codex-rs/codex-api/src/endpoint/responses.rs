@@ -159,9 +159,22 @@ impl<T: HttpTransport> ResponsesClient<T> {
         compression: Compression,
         turn_state: Option<Arc<OnceLock<String>>>,
     ) -> Result<ResponseStream, ApiError> {
+        let mut path = self.endpoint.path();
+        let mut messages_tools = None;
         let body = if self.session.provider().name == "GitHub Copilot" {
-            crate::requests::github_copilot::prepare(body, &mut extra_headers)
-                .map_err(|err| ApiError::Stream(format!("invalid Copilot request: {err}")))?
+            let mut request = crate::requests::github_copilot::prepare(body, &mut extra_headers)
+                .map_err(|err| ApiError::Stream(format!("invalid Copilot request: {err}")))?;
+            if self.endpoint == ResponsesEndpoint::Responses
+                && request["model"] == super::copilot_messages::MODEL
+            {
+                let (messages, tools) = super::copilot_messages::prepare(&request)
+                    .map_err(|e| ApiError::Stream(e.to_string()))?;
+                request = messages;
+                messages_tools = Some(tools);
+                path = "/v1/messages";
+                extra_headers.insert("anthropic-version", HeaderValue::from_static("2023-06-01"));
+            }
+            EncodedJsonBody::encode(&request).map_err(|e| ApiError::Stream(e.to_string()))?
         } else {
             body
         };
@@ -172,21 +185,22 @@ impl<T: HttpTransport> ResponsesClient<T> {
 
         let stream_response = self
             .session
-            .stream_encoded_json_with(
-                Method::POST,
-                self.endpoint.path(),
-                extra_headers,
-                Some(body),
-                |req| {
-                    req.headers.insert(
-                        http::header::ACCEPT,
-                        HeaderValue::from_static("text/event-stream"),
-                    );
-                    req.compression = request_compression;
-                },
-            )
+            .stream_encoded_json_with(Method::POST, path, extra_headers, Some(body), |req| {
+                req.headers.insert(
+                    http::header::ACCEPT,
+                    HeaderValue::from_static("text/event-stream"),
+                );
+                req.compression = request_compression;
+            })
             .await?;
 
+        if let Some(tools) = messages_tools {
+            return Ok(super::copilot_messages_stream::spawn(
+                stream_response,
+                self.session.provider().stream_idle_timeout,
+                tools,
+            ));
+        }
         Ok(spawn_response_stream(
             stream_response,
             self.session.provider().stream_idle_timeout,

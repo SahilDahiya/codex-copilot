@@ -203,7 +203,7 @@ class CopilotLocalTests(unittest.TestCase):
             with self.subTest(host=host), self.assertRaises(RuntimeError):
                 copilot.api_base_url("proxy-ep=" + host)
 
-    def test_models_excludes_backends_without_responses_support(self):
+    def test_models_selects_supported_copilot_protocols(self):
         with (
             patch.object(
                 copilot, "load_auth", return_value={"github_access_token": "secret"}
@@ -227,12 +227,18 @@ class CopilotLocalTests(unittest.TestCase):
                             "supported_endpoints": ["/responses"],
                         },
                         {"id": "unknown"},
+                        {
+                            "id": "claude-opus-5.5",
+                            "supported_endpoints": ["/v1/messages"],
+                        },
+                        {"id": "other-claude", "supported_endpoints": ["/v1/messages"]},
                     ]
                 },
             ),
         ):
             self.assertEqual(
-                copilot.available_models(Path("unused")), ["responses-model"]
+                copilot.available_models(Path("unused")),
+                ["responses-model", "claude-opus-5.5"],
             )
 
     def test_launcher_pins_copilot_and_preserves_model_selection(self):

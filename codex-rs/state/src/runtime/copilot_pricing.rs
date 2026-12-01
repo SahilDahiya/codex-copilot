@@ -11,6 +11,8 @@ use codex_protocol::protocol::TokenUsage;
 pub(super) fn estimate_nano_usd(model: &str, usage: &TokenUsage) -> Option<i64> {
     // Nano USD per token (equivalently, USD per million tokens multiplied by 1000).
     let (input, cached, write, output, long_context): (i128, i128, i128, i128, bool) = match model {
+        // Standard Claude API fallback, using five-minute cache writes.
+        "claude-opus-5.5" => (4_000, 200, 5_000, 20_000, false),
         "gpt-6.2-astra" => (8_000, 400, 10_000, 40_000, true),
         "gpt-6.2-sol" => (2_000, 100, 2_500, 10_000, true),
         "gpt-6.1-terra" => (1_000, 50, 1_250, 5_000, true),

@@ -1,4 +1,6 @@
 pub(crate) mod compact;
+mod copilot_messages;
+mod copilot_messages_stream;
 pub(crate) mod images;
 pub(crate) mod memories;
 pub(crate) mod models;
